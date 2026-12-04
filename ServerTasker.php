@@ -6,11 +6,12 @@ namespace nova\plugin\websocket;
 
 use nova\framework\core\Logger;
 use nova\plugin\corn\schedule\TaskerAbstract;
+use nova\plugin\corn\schedule\TaskerManager;
 use Throwable;
 
-final class WatchdogTasker extends TaskerAbstract
+final class ServerTasker extends TaskerAbstract
 {
-    public const NAME = 'WebSocket 服务保活';
+    public const NAME = 'WebSocket 服务';
 
     public function getTimeOut(): int
     {
@@ -19,8 +20,11 @@ final class WatchdogTasker extends TaskerAbstract
 
     public function onStart(): void
     {
-        $config = WebsocketConfig::read();
-        if ($config->enabled && $config->auto_restart) {
+        if (!WebSocket::isListening()) {
+            TaskerManager::del(self::NAME);
+            return;
+        }
+        if (!(RuntimeStore::read('control.json')['stopped'] ?? false)) {
             WebSocket::start();
         }
     }
@@ -31,6 +35,6 @@ final class WatchdogTasker extends TaskerAbstract
 
     public function onAbort(Throwable $e): void
     {
-        Logger::error('WebSocket 保活失败', ['error' => $e->getMessage()]);
+        Logger::error('WebSocket 服务启动失败', ['error' => $e->getMessage()]);
     }
 }

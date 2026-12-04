@@ -42,9 +42,7 @@ final class Server
 
     public function run(): void
     {
-        if (PHP_SAPI !== 'cli') {
-            throw new RuntimeException('服务端必须运行于独立 PHP CLI 进程');
-        }
+        set_time_limit(0);
         $lock = fopen(RuntimeStore::path('server.lock'), 'c');
         if ($lock === false) {
             throw new RuntimeException('无法打开 WebSocket 服务锁');
@@ -59,6 +57,7 @@ final class Server
         $signals = [];
         $asyncSignals = false;
         try {
+            RuntimeStore::write('control.json', ['stopped' => false]);
             $this->snapshot();
             $host = str_contains($this->config->ip, ':') ? '[' . $this->config->ip . ']' : $this->config->ip;
             $listener = stream_socket_server("tcp://$host:{$this->config->port}", $errno, $error);
@@ -68,7 +67,7 @@ final class Server
             $this->listener = $listener;
             stream_set_blocking($listener, false);
             $this->running = $this->ready = true;
-            if (function_exists('pcntl_async_signals')) {
+            if (PHP_SAPI === 'cli' && function_exists('pcntl_async_signals')) {
                 $asyncSignals = pcntl_async_signals(true);
                 foreach ([SIGTERM, SIGINT] as $signal) {
                     $signals[$signal] = pcntl_signal_get_handler($signal);
@@ -350,8 +349,7 @@ final class Server
 
     private function tick(): void
     {
-        $current = WebsocketConfig::read();
-        if (!$current->enabled || $current->fingerprint() !== $this->config->fingerprint()) {
+        if (RuntimeStore::read('control.json')['stopped'] ?? false) {
             $this->running = false;
             return;
         }
@@ -390,7 +388,6 @@ final class Server
             'heartbeat' => time(),
             'ready' => $this->ready,
             'listen' => $this->config->ip . ':' . $this->config->port . $this->config->path,
-            'fingerprint' => $this->config->fingerprint(),
             'clients' => array_values(array_map(static fn (SocketInfo $socket): array => $socket->toArray(), $clients)),
             'last_error' => $this->lastError,
         ]);

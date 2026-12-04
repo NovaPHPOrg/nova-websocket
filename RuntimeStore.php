@@ -86,7 +86,6 @@ final class RuntimeStore
                 'listen' => $state['listen'] ?? '',
                 'clients' => $healthy ? ($state['clients'] ?? []) : [],
                 'last_error' => $state['last_error'] ?? '',
-                'pending_restart' => $running && ($state['fingerprint'] ?? '') !== WebsocketConfig::read()->fingerprint(),
             ];
         } finally {
             if ($unlocked ?? false) {

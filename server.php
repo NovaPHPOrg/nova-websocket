@@ -14,37 +14,13 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $command = $argv[1] ?? '--help';
-if (count($argv) > 2 || !in_array($command, ['start', 'stop', 'status', '--daemon', '--help'], true)) {
+if (count($argv) > 2 || !in_array($command, ['start', 'stop', 'status', '--help'], true)) {
     fwrite(STDERR, "Usage: php server.php {start|stop|status}\n");
     exit(1);
 }
 if ($command === '--help') {
-    echo "Usage: php server.php {start|stop|status}\nstart: foreground, requires websocket.enabled=true\nstop: disable server and request shutdown\n";
+    echo "Usage: php server.php {start|stop|status}\nstart: run the code-registered server in the foreground\nstop: pause the server until an explicit start\n";
     exit(0);
-}
-if ($command === '--daemon') {
-    if (!function_exists('pcntl_fork') || !function_exists('posix_setsid')) {
-        fwrite(STDERR, "Background launch requires PHP CLI pcntl and posix extensions (Linux/Unix).\n");
-        exit(1);
-    }
-    $pid = pcntl_fork();
-    if ($pid === -1) {
-        exit(1);
-    }
-    if ($pid > 0) {
-        exit(0);
-    }
-    if (posix_setsid() === -1) {
-        fwrite(STDERR, "Unable to detach WebSocket process.\n");
-        exit(1);
-    }
-    $pid = pcntl_fork();
-    if ($pid === -1) {
-        exit(1);
-    }
-    if ($pid > 0) {
-        exit(0);
-    }
 }
 
 $root = dirname(__DIR__, 3);
@@ -62,14 +38,17 @@ try {
     $_SERVER['HTTP_HOST'] = $config['domain'][0] ?? 'localhost';
     $context = new Context($loader);
     $context->init();
+    CornManager::bootApplication();
+    if (!WebSocket::isListening()) {
+        throw new RuntimeException('请先在应用启动代码中调用 WebSocket::listen() 注册服务端');
+    }
     if ($command === 'status') {
         echo json_encode(RuntimeStore::status(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
     } elseif ($command === 'stop') {
         WebSocket::stop();
-        echo "Server disabled; shutdown requested.\n";
+        echo "Server paused; shutdown requested.\n";
     } else {
         set_time_limit(0);
-        CornManager::bootApplication();
         WebSocket::run();
     }
 } catch (Throwable $exception) {
